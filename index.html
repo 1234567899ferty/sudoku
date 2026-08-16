@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku Pro: Notas, Sonidos y Temario</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --board-bg: #ffffff;
+            --border-color: #34495e;
+            --highlight-color: #e1f5fe;
+            --selected-color: #b2ebf2;
+            --text-color: #2c3e50;
+            --fixed-num-color: #2c3e50;
+            --user-num-color: #2980b9;
+            --error-color: #e74c3c;
+            --success-color: #27ae60;
+            --note-color: #7f8c8d;
+            --shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        /* Modo Oscuro */
+        body.dark-mode {
+            --bg-color: #1e272e;
+            --board-bg: #2c3e50;
+            --border-color: #4a6275;
+            --highlight-color: #3498db;
+            --selected-color: #2980b9;
+            --text-color: #ecf0f1;
+            --fixed-num-color: #ecf0f1;
+            --user-num-color: #3498db;
+            --note-color: #95a5a6;
+            --shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            transition: background-color 0.3s, color 0.3s;
+        }
+
+        h1 { margin-bottom: 10px; transition: color 0.3s; }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 450px;
+            margin-bottom: 10px;
+            align-items: center;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+
+        button, select {
+            padding: 8px 16px;
+            font-size: 14px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            background-color: var(--border-color);
+            color: white;
+            transition: transform 0.1s, background 0.3s;
+            font-weight: bold;
+        }
+
+        button:hover { transform: scale(1.05); filter: brightness(1.1); }
+        button:active { transform: scale(0.95); }
+
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 1px;
+            background-color: var(--border-color);
+            border: 2px solid var(--border-color);
+            width: 100%;
+            max-width: 450px;
+            aspect-ratio: 1;
+            box-shadow: var(--shadow);
+            transition: transform 0.3s;
+        }
+
+        .cell {
+            background-color: var(--board-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.2s;
+        }
+
+        /* Bordes gruesos para sub-bloques 3x3 */
+        .cell:nth-child(3n) { border-right: 1px solid var(--border-color); }
+        .cell:nth-child(9n) { border-right: none; }
+        .cell:nth-child(n+19):nth-child(-n+27),
+        .cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 1px solid var(--border-color); }
+        
+        /* Ajuste fino bordes derechos */
+        .cell:nth-child(9n+3), .cell:nth-child(9n+6) { border-right: 2px solid var(--border-color); }
+        .cell:nth-child(9n) { border-right: none !important; }
+
+        /* Estados */
+        .cell.fixed { color: var(--fixed-num-color); font-weight: 700; }
+        .cell.user-placed { color: var(--user-num-color); font-weight: 600; }
+        .cell.selected { background-color: var(--selected-color) !important; }
+        .cell.highlight { background-color: var(--highlight-color); }
+        .cell.same-number { background-color: #3498db; color: white; }
+        .cell.error { background-color: #e74c3c; color: white; animation: shake 0.3s; }
+        
+        /* Notas */
+        .note-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            width: 100%;
+            height: 100%;
+            font-size: 8px;
+            color: var(--note-color);
+            pointer-events: none;
+        }
+        .note-num { display: flex; justify-content: center; align-items: center; }
+
+        .numpad {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 5px;
+            max-width: 450px;
+            width: 100%;
+            margin-top: 20px;
+        }
+
+        .num-btn {
+            background-color: var(--board-bg);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            font-size: 18px;
+            padding: 10px 0;
+            transition: background 0.2s;
+        }
+        .num-btn:hover { background-color: var(--highlight-color); }
+
+        .message {
+            margin-top: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            height: 24px;
+            text-align: center;
+            min-height: 24px;
+        }
+
+        .timer {
+            font-size: 20px;
+            font-weight: bold;
+            background: var(--board-bg);
+            padding: 5px 10px;
+            border-radius: 5px;
+            border: 1px solid var(--border-color);
+        }
+
+        /* Animaciones */
+        @keyframes shake {
+            0% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            50% { transform: translateX(5px); }
+            75% { transform: translateX(-5px); }
+            100% { transform: translateX(0); }
+        }
+
+        @keyframes pop {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .pop-in { animation: pop 0.3s ease-out forwards; }
+
+        /* Responsive */
+        @media (max-width: 500px) {
+            #game-board, .numpad { max-width: 95vw; }
+            .cell { font-size: 18px; }
+            .note-num { font-size: 7px; }
+            .num-btn { padding: 8px 0; font-size: 16px; }
+        }
+
+        .mode-toggle {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: none;
+            border: none;
+            font-size: 20px;
+            color: var(--text-color);
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+
+    <button class="mode-toggle" onclick="toggleTheme()" title="Cambiar Tema">🌓</button>
+
+    <h1>Sudoku Pro</h1>
+
+    <div class="top-bar">
+        <div class="timer" id="timer">00:00</div>
+        <div style="font-size: 14px; color: var(--note-color);">
+            <span id="mode-indicator">Modo: Colocar</span>
+        </div>
+    </div>
+
+    <div class="controls">
+        <select id="difficulty">
+            <option value="easy">Fácil</option>
+            <option value="medium" selected>Medio</option>
+            <option value="hard">Difícil</option>
+        </select>
+        <button onclick="newGame()">🔄 Nuevo Juego</button>
+        <button onclick="undo()">↩️ Deshacer</button>
+        <button onclick="toggleNoteMode()" id="btn-note-mode">📝 Notas</button>
+        <button onclick="checkWin()">✅ Verificar</button>
+    </div>
+
+    <div id="game-board"></div>
+    <div id="message" class="message"></div>
+
+    <div class="numpad">
+        <button class="num-btn" onclick="fillNumber(1)">1</button>
+        <button class="num-btn" onclick="fillNumber(2)">2</button>
+        <button class="num-btn" onclick="fillNumber(3)">3</button>
+        <button class="num-btn" onclick="fillNumber(4)">4</button>
+        <button class="num-btn" onclick="fillNumber(5)">5</button>
+        <button class="num-btn" onclick="fillNumber(6)">6</button>
+        <button class="num-btn" onclick="fillNumber(7)">7</button>
+        <button class="num-btn" onclick="fillNumber(8)">8</button>
+        <button class="num-btn" onclick="fillNumber(9)">9</button>
+        <button class="num-btn" onclick="fillNumber(0)" style="color: var(--error-color);">X</button>
+    </div>
+
+    <script>
+        let board = [];
+        let solution = [];
+        let notes = []; // Matriz para guardar notas
+        let selectedCell = null;
+        let isNoteMode = false;
+        let history = []; // Para deshacer
+        let timerInterval;
+        let seconds = 0;
+        let isGameActive = false;
+
+        const boardElement = document.getElementById('game-board');
+        const messageElement = document.getElementById('message');
+        const timerElement = document.getElementById('timer');
+        const modeIndicator = document.getElementById('mode-indicator');
+        const btnNoteMode = document.getElementById('btn-note-mode');
+
+        // Sistema de Sonido (Web Audio API)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            if (type === 'select') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.05);
+            } else if (type === 'place') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(660, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'error') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                osc.start();
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                osc.stop(audioCtx.currentTime + 0.2);
+            } else if (type === 'win') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.2);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.5);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.5);
+            }
+        }
+
+        window.onload = () => {
+            newGame();
+            document.addEventListener('keydown', (e) => {
+                if (!isGameActive) return;
+                if (selectedCell) {
+                    const key = e.key;
+                    if (key >= '1' && key <= '9') {
+                        fillNumber(parseInt(key));
+                    } else if (key === 'Backspace' || key === 'Delete') {
+                        fillNumber(0);
+                    } else if (key === 'n' || key === 'N') {
+                        toggleNoteMode();
+                    }
+                }
+            });
+        };
+
+        function newGame() {
+            stopTimer();
+            seconds = 0;
+            timerElement.textContent = "00:00";
+            history = [];
+            isGameActive = true;
+            messageElement.textContent = "";
+            
+            const difficulty = document.getElementById('difficulty').value;
+            generateAdvancedBoard(difficulty);
+            renderBoard();
+            startTimer();
+            playSound('select');
+        }
+
+        // --- Lógica Avanzada de Generación ---
+        function generateAdvancedBoard(difficulty) {
+            board = Array(9).fill(null).map(() => Array(9).fill(0));
+            notes = Array(9).fill(null).map(() => Array(9).fill([]));
+            
+            // 1. Llenar diagonal
+            fillDiagonal();
+            
+            // 2. Resolver para obtener solución completa
+            solveSudoku(board);
+            solution = JSON.parse(JSON.stringify(board));
+            
+            // 3. Eliminar números verificando unicidad de solución (simplificado para demo)
+            // Usamos un enfoque de eliminación aleatoria con verificación de "soluciones únicas"
+            // Para mantener el código en un solo archivo y ligero, usaremos un enfoque de "Backtracking con conteo"
+            // Si el conteo de soluciones > 1, el tablero es ambiguo.
+            
+            let attempts = 0;
+            if (difficulty === 'easy') attempts = 30;
+            else if (difficulty === 'medium') attempts = 45;
+            else if (difficulty === 'hard') attempts = 58;
+
+            while (attempts > 0) {
+                let row = Math.floor(Math.random() * 9);
+                let col = Math.floor(Math.random() * 9);
+                if (board[row][col] !== 0) {
+                    let temp = board[row][col];
+                    board[row][col] = 0;
+                    
+                    // Verificar si el tablero actual tiene una única solución
+                    let tempBoard = JSON.parse(JSON.stringify(board));
+                    let solutions = countSolutions(tempBoard);
+                    
+                    if (solutions !== 1) {
+                        board[row][col] = temp; // Restaurar si no es única
+                    }
+                    attempts--;
+                }
+            }
+        }
+
+        function countSolutions(grid) {
+            // Versión optimizada para contar soluciones (no solo encontrar una)
+            let row = -1, col = -1, isEmpty = true;
+            for (let i = 0; i < 9; i++) {
+                for (let j = 0; j < 9; j++) {
+                    if (grid[i][j] === 0) {
+                        row = i; col = j;
+                        isEmpty = false;
+                        break;
+                    }
+                }
+                if (!isEmpty) break;
+            }
+            if (isEmpty) return 1;
+
+            let count = 0;
+            for (let num = 1; num <= 9; num++) {
+                if (isSafe(grid, row, col, num)) {
+                    grid[row][col] = num;
+                    count += countSolutions(grid);
+                    if (count > 1) return count; // Optimización: si ya hay más de 1, parar
+                    grid[row][col] = 0;
+                }
+            }
+            return count;
+        }
+
+        function fillDiagonal() {
+            for (let i = 0; i < 9; i += 3) fillBox(i, i);
+        }
+
+        function fillBox(row, col) {
+            let num;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    do {
+                        num = Math.floor(Math.random() * 9) + 1;
+                    } while (!isSafeInBox(row, col, num));
+                    board[row + i][col + j] = num;
+                }
+            }
+        }
+
+        function isSafeInBox(rowStart, colStart, num) {
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    if (board[rowStart + i][colStart + j] === num) return false;
+                }
+            }
+            return true;
+        }
+
+        function isSafe(grid, row, col, num) {
+            for (let x = 0; x < 9; x++) if (grid[row][x] === num) return false;
+            for (let x = 0; x < 9; x++) if (grid[x][col] === num) return false;
+            let startRow = row - row % 3, startCol = col - col % 3;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    if (grid[startRow + i][startCol + j] === num) return false;
+                }
+            }
+            return true;
+        }
+
+        function solveSudoku(grid) {
+            let row = -1, col = -1, isEmpty = true;
+            for (let i = 0; i < 9; i++) {
+                for (let j = 0; j < 9; j++) {
+                    if (grid[i][j] === 0) {
+                        row = i; col = j;
+                        isEmpty = false;
+                        break;
+                    }
+                }
+                if (!isEmpty) break;
+            }
+            if (isEmpty) return true;
+
+            for (let num = 1; num <= 9; num++) {
+                if (isSafe(grid, row, col, num)) {
+                    grid[row][col] = num;
+                    if (solveSudoku(grid)) return true;
+                    grid[row][col] = 0;
+                }
+            }
+            return false;
+        }
+
+        // --- Renderizado ---
+        function renderBoard() {
+            boardElement.innerHTML = '';
+            for (let i = 0; i < 9; i++) {
+                for (let j = 0; j < 9; j++) {
+                    const cell = document.createElement('div');
+                    cell.classList.add('cell');
+                    cell.dataset.row = i;
+                    cell.dataset.col = j;
+                    
+                    if (board[i][j] !== 0) {
+                        cell.textContent = board[i][j];
+                        cell.classList.add('fixed');
+                    } else {
+                        // Renderizar notas si existen
+                        if (notes[i][j].length > 0) {
+                            const noteGrid = document.createElement('div');
+                            noteGrid.className = 'note-grid';
+                            for (let n = 1; n <= 9; n++) {
+                                const noteDiv = document.createElement('div');
+                                noteDiv.className = 'note-num';
+                                if (notes[i][j].includes(n)) noteDiv.textContent = n;
+                                noteGrid.appendChild(noteDiv);
+                            }
+                            cell.appendChild(noteGrid);
+                        }
+                        
+                        cell.onclick = () => selectCell(cell, i, j);
+                        // Soporte para clic derecho en notas
+                        cell.oncontextmenu = (e) => {
+                            e.preventDefault();
+                            if (!isNoteMode) toggleNoteMode();
+                            selectCell(cell, i, j);
+                            if (notes[i][j].length > 0) {
+                                // Si ya tiene notas, borrar la primera si estamos en modo notas
+                                // o añadir si no
+                            }
+                        };
+                    }
+                    boardElement.appendChild(cell);
+                }
+            }
+        }
+
+        // --- Lógica de Juego ---
+        function selectCell(cell, row, col) {
+            if (!isGameActive) return;
+            
+            // Guardar estado actual antes de seleccionar (para undo)
+            if (selectedCell) {
+                playSound('select');
+            }
+
+            document.querySelectorAll('.cell').forEach(c => {
+                c.classList.remove('selected', 'highlight', 'same-number');
+            });
+
+            selectedCell = { row, col, element: cell };
+            cell.classList.add('selected');
+            highlightRelated(row, col);
+            playSound('select');
+        }
+
+        function highlightRelated(row, col) {
+            const cells = document.querySelectorAll('.cell');
+            const selectedVal = selectedCell.element.textContent || '';
+
+            cells.forEach(c => {
+                const r = parseInt(c.dataset.row);
+                const cIdx = parseInt(c.dataset.col);
+                const val = c.textContent;
+
+                // Resaltar fila y columna
+                if (r === row || cIdx === col) {
+                    c.classList.add('highlight');
+                }
+
+                // Resaltar números iguales
+                if (val && val === selectedVal) {
+                    c.classList.add('same-number');
+                }
+            });
+        }
+
+        function toggleNoteMode() {
+            isNoteMode = !isNoteMode;
+            modeIndicator.textContent = isNoteMode ? "Modo: Notas" : "Modo: Colocar";
+            btnNoteMode.style.backgroundColor = isNoteMode ? "#e67e22" : "";
+            btnNoteMode.style.color = isNoteMode ? "white" : "";
+            selectedCell = null;
+            document.querySelectorAll('.cell').forEach(c => {
+                c.classList.remove('selected', 'highlight', 'same-number');
+            });
+        }
+
+        function fillNumber(num) {
+            if (!selectedCell || !isGameActive) return;
+            
+            const { row, col, element } = selectedCell;
+            
+            // Guardar historial para deshacer
+            saveToHistory(row, col, board[row][col], notes[row][col]);
+
+            if (isNoteMode) {
+                // Lógica de Notas
+                if (num === 0) {
+                    // Borrar todas las notas
+                    notes[row][col] = [];
+                } else {
+                    // Añadir o quitar nota
+                    if (notes[row][col].includes(num)) {
+                        notes[row][col] = notes[row][col].filter(n => n !== num);
+                    } else {
+                        notes[row][col].push(num);
+                        notes[row][col].sort();
+                    }
+                }
+                renderBoard(); // Re-renderizar para actualizar notas
+                playSound('select');
+                return;
+            }
+
+            // Lógica de Colocar Número
+            if (num === 0) {
+                // Borrar celda
+                board[row][col] = 0;
+                notes[row][col] = [];
+                element.textContent = '';
+                element.classList.remove('user-placed', 'error');
+                messageElement.textContent = "";
+            } else {
+                board[row][col] = num;
+                
+                // Validar contra solución
+                if (solution[row][col] === num) {
+                    element.textContent = num;
+                    element.classList.add('user-placed');
+                    element.classList.remove('error');
+                    playSound('place');
+                    
+                    // Limpiar notas en fila, columna y caja
+                    clearNotes(row, col);
+                    
+                    // Verificar victoria
+                    checkCompletion();
+                } else {
+                    element.textContent = num;
+                    element.classList.add('user-placed', 'error');
+                    playSound('error');
+                    messageElement.textContent = "¡Número incorrecto! (Rojo)";
+                    setTimeout(() => {
+                        element.classList.remove('error');
+                        element.textContent = '';
+                    }, 1000);
+                }
+            }
+            renderBoard();
+        }
+
+        function clearNotes(row, col) {
+            // Limpiar notas en la fila, columna y caja 3x3
+            for (let i = 0; i < 9; i++) {
+                notes[row][i] = [];
+                notes[i][col] = [];
+            }
+            let startRow = row - row % 3, startCol = col - col % 3;
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    notes[startRow + i][startCol + j] = [];
+                }
+            }
+        }
+
+        function saveToHistory(row, col, oldVal, oldNotes) {
+            history.push({
+                row, col, 
+                oldVal, 
+                oldNotes: [...oldNotes]
+            });
+            if (history.length > 20) history.shift(); // Limitar historial
+        }
+
+        function undo() {
+            if (history.length === 0 || !isGameActive) return;
+            
+            const lastMove = history.pop();
+            board[lastMove.row][lastMove.col] = lastMove.oldVal;
+            notes[lastMove.row][lastMove.col] = [...lastMove.oldNotes];
+            
+            renderBoard();
+            playSound('select');
+        }
+
+        function checkCompletion() {
+            let full = true;
+            let errors = 0;
+            const cells = document.querySelectorAll('.cell');
+            
+            cells.forEach(cell => {
+                if (cell.textContent === '') full = false;
+                if (cell.classList.contains('error')) errors++;
+            });
+
+            if (full && errors === 0) {
+                stopTimer();
+                isGameActive = false;
+                messageElement.textContent = `¡Felicidades! Ganaste en ${timerElement.textContent}`;
+                messageElement.style.color = "var(--success-color)";
+                playSound('win');
+                document.body.style.backgroundColor = "#d4edda";
+                setTimeout(() => document.body.style.backgroundColor = "var(--bg-color)", 2000);
+            }
+        }
+
+        function checkWin() {
+            if (!isGameActive) return;
+            const cells = document.querySelectorAll('.cell');
+            let errors = 0;
+            cells.forEach(cell => {
+                if (cell.classList.contains('error')) errors++;
+            });
+            
+            if (errors > 0) {
+                messageElement.textContent = `Tienes ${errors} errores marcados en rojo.`;
+                messageElement.style.color = "var(--error-color)";
+            } else {
+                messageElement.textContent = "¡Todo parece correcto!";
+                messageElement.style.color = "var(--success-color)";
+            }
+        }
+
+        // --- Utilidades ---
+        function startTimer() {
+            stopTimer();
+            timerInterval = setInterval(() => {
+                seconds++;
+                const mins = Math.floor(seconds / 60).toString().padStart(2, '0');
+                const secs = (seconds % 60).toString().padStart(2, '0');
+                timerElement.textContent = `${mins}:${secs}`;
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('dark-mode');
+        }
+    </script>
+</body>
+</html>
